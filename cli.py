@@ -1,121 +1,82 @@
 """
-Command Line Interface for Bisap Pancreatitis Score.
+Command Line Interface for BISAP Pancreatitis Score.
+Bedside Index for Severity in Acute Pancreatitis (Wu et al. Gut 2008).
 """
 import argparse
 import csv
 import json
 import sys
-from agents.models import SystemTaskPayload
-from agents.supervisor import SystemSupervisor
-from agents.base import AuditLogger
-
-supervisor = SystemSupervisor(model_provider="mock")
+from typing import Optional, List
+import bisap
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="bisap-pancreatitis-score", description="Bisap Pancreatitis Score")
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="bisap-pancreatitis-score",
+        description="Bedside Index for Severity in Acute Pancreatitis (BISAP) CLI"
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Audit
-    p_audit = subparsers.add_parser("audit", help="Run single task evaluation")
-    p_audit.add_argument("--task-id", default="TASK-2026-001")
-    p_audit.add_argument("--target", default="KEY-TARGET-01")
-    p_audit.add_argument("--primary", type=float, default=28.5)
-    p_audit.add_argument("--secondary", type=float, default=14.2)
-    p_audit.add_argument("--critical", action="store_true")
-    p_audit.add_argument("--status", default="DISCORDANT")
-
-    # Chat
-    p_chat = subparsers.add_parser("chat", help="System configuration query")
-    p_chat.add_argument("query", nargs="+")
+    # Calculate / single
+    p_calc = subparsers.add_parser("calc", help="Evaluate single patient record")
+    p_calc.add_argument("--bun", type=float, help="BUN in mg/dL (threshold > 25)")
+    p_calc.add_argument("--gcs", type=int, help="Glasgow Coma Scale (threshold < 15)")
+    p_calc.add_argument("--impaired-mental-status", action="store_true", help="Impaired mental status present")
+    p_calc.add_argument("--sirs", type=int, help="SIRS criteria met count (threshold >= 2)")
+    p_calc.add_argument("--sirs-ge-2", action="store_true", help="SIRS >= 2 criteria present")
+    p_calc.add_argument("--age", type=float, help="Patient age in years (threshold > 60)")
+    p_calc.add_argument("--pleural-effusion", action="store_true", help="Pleural effusion present on imaging")
+    p_calc.add_argument("--temp", type=float, help="Temperature in C (<36 or >38)")
+    p_calc.add_argument("--hr", type=float, help="Heart rate in bpm (>90)")
+    p_calc.add_argument("--rr", type=float, help="Respiratory rate in breaths/min (>20)")
+    p_calc.add_argument("--wbc", type=float, help="WBC count /uL (<4000 or >12000)")
+    p_calc.add_argument("--json", type=str, help="Raw JSON dictionary containing patient clinical fields")
 
     # Batch
-    p_batch = subparsers.add_parser("batch", help="Batch process CSV records")
-    p_batch.add_argument("-i", "--input", required=True)
-    p_batch.add_argument("-o", "--output", default="results.csv")
+    p_batch = subparsers.add_parser("batch", help="Batch process CSV records with BISAP evaluation")
+    p_batch.add_argument("-i", "--input", required=True, help="Input CSV path")
+    p_batch.add_argument("-o", "--output", default="results.csv", help="Output CSV path")
 
-    # Verify Audit
-    subparsers.add_parser("verify-audit", help="Verify HMAC audit trail integrity")
-
-    # Serve
-    p_serve = subparsers.add_parser("serve", help="Launch FastAPI REST server")
-    p_serve.add_argument("--host", default="127.0.0.1")
-    p_serve.add_argument("--port", type=int, default=8000)
+    # Score (alias for calc)
+    p_score = subparsers.add_parser("score", help="Alias for calc command")
+    p_score.add_argument("--bun", type=float, help="BUN in mg/dL (threshold > 25)")
+    p_score.add_argument("--gcs", type=int, help="Glasgow Coma Scale (threshold < 15)")
+    p_score.add_argument("--impaired-mental-status", action="store_true", help="Impaired mental status present")
+    p_score.add_argument("--sirs", type=int, help="SIRS criteria met count (threshold >= 2)")
+    p_score.add_argument("--sirs-ge-2", action="store_true", help="SIRS >= 2 criteria present")
+    p_score.add_argument("--age", type=float, help="Patient age in years (threshold > 60)")
+    p_score.add_argument("--pleural-effusion", action="store_true", help="Pleural effusion present on imaging")
+    p_score.add_argument("--temp", type=float, help="Temperature in C (<36 or >38)")
+    p_score.add_argument("--hr", type=float, help="Heart rate in bpm (>90)")
+    p_score.add_argument("--rr", type=float, help="Respiratory rate in breaths/min (>20)")
+    p_score.add_argument("--wbc", type=float, help="WBC count /uL (<4000 or >12000)")
+    p_score.add_argument("--json", type=str, help="Raw JSON dictionary containing patient clinical fields")
 
     args = parser.parse_args(argv)
 
-    if args.command == "audit":
-        payload = SystemTaskPayload(
-            task_id=args.task_id,
-            target_identifier=args.target,
-            primary_metric=args.primary,
-            secondary_metric=args.secondary,
-            status_descriptor=args.status,
-            is_critical_flag=args.critical,
-        )
-        dossier = supervisor.process_task(payload)
-        print("=" * 80)
-        print(f"  BISAP PANCREATITIS SCORE")
-        print(f"  Domain: Gastroenterology & Hepatology Systems | Standard: AASLD / ACG / Chicago Classification v4.0")
-        print(f"  Dossier ID: {dossier.dossier_id} | Urgency: [{dossier.overall_urgency.value}]")
-        print("=" * 80)
-        for a in dossier.alerts:
-            print(f"\n  [{a.urgency.value}] from {a.origin_worker}:")
-            print(f"  Summary: {a.summary}")
-            print(f"  Details: {a.technical_details}")
-            print(f"  Action:  {a.actionable_remediation}")
-        print(f"\n  HMAC-SHA256 Audit Hash: {dossier.audit_hash}")
-        print("=" * 80)
-        return 0
-
-    if args.command == "chat":
-        ans = supervisor.query_supervisory_chat(" ".join(args.query))
-        print(f"\n[Bisap Pancreatitis Score Supervisor]:\n{ans}\n")
-        return 0
-
-    if args.command == "verify-audit":
-        trail = AuditLogger.get_trail()
-        valid = AuditLogger.verify_integrity()
-        print(f"Audit Trail Blocks: {len(trail)} | Cryptographic Integrity Verified: {valid}")
+    if args.command in ("calc", "score"):
+        if args.json:
+            data = json.loads(args.json)
+        else:
+            data = {k: v for k, v in vars(args).items() if v is not None and k not in ("command", "json")}
+        res = bisap.calculate_score(data)
+        print("=" * 70)
+        print("  BISAP PANCREATITIS SEVERITY SCORE (Wu et al. Gut 2008)")
+        print("=" * 70)
+        print(f"  BISAP Score:       {res['score']} / 5")
+        print(f"  Risk Tier:         {res['tier'].upper()}")
+        print(f"  In-Hosp Mortality: {res['mortality_pct']}%")
+        print(f"  Recommendation:    {res['recommendation']}")
+        print("  Components Met:")
+        for comp, present in res["components"].items():
+            flag = "[X]" if present else "[ ]"
+            print(f"    {flag} {comp}")
+        print("=" * 70)
         return 0
 
     if args.command == "batch":
-        with open(args.input, mode="r", encoding="utf-8-sig") as f:
-            reader = csv.DictReader(f)
-            fieldnames = list(reader.fieldnames or [])
-            rows = list(reader)
-
-        out_fields = fieldnames + ["overall_urgency", "integrity_status", "total_alerts", "audit_hash"]
-        out_rows = []
-        for r in rows:
-            payload = SystemTaskPayload(
-                task_id=r.get("task_id", "TASK-01"),
-                target_identifier=r.get("target_identifier", "TARGET-01"),
-                primary_metric=float(r.get("primary_metric", 15.0)),
-                secondary_metric=float(r.get("secondary_metric", 5.0)),
-                status_descriptor=r.get("status_descriptor", "NOMINAL"),
-                is_critical_flag=bool(r.get("is_critical_flag", False)),
-            )
-            dossier = supervisor.process_task(payload)
-            row_dict = dict(r)
-            row_dict["overall_urgency"] = dossier.overall_urgency.value
-            row_dict["integrity_status"] = dossier.integrity_status.value
-            row_dict["total_alerts"] = dossier.total_alerts
-            row_dict["audit_hash"] = dossier.audit_hash
-            out_rows.append(row_dict)
-
-        with open(args.output, mode="w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=out_fields)
-            writer.writeheader()
-            writer.writerows(out_rows)
-        print(f"Processed {len(out_rows)} records -> {args.output}")
-        return 0
-
-    if args.command == "serve":
-        import uvicorn
-        from agents.api import app
-        print(f"Starting Bisap Pancreatitis Score API server on http://{args.host}:{args.port}")
-        uvicorn.run(app, host=args.host, port=args.port)
+        results = bisap.process_csv(args.input, args.output)
+        print(f"Successfully processed {len(results)} acute pancreatitis records -> {args.output}")
         return 0
 
     return 0
@@ -123,3 +84,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+

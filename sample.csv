@@ -1,4 +1,9 @@
-patient_id,age,sex,prior_vte,cancer,immobility,surgery
-P001,68,M,0,1,1,0
-P002,45,F,0,0,0,1
-P003,71,M,1,0,1,1
+patient_id,age,bun,gcs,temp,hr,rr,wbc,pleural_effusion,description
+AP-001,42,14.0,15,37.1,78,16,8.2,0,Mild interstitial edematous pancreatitis (BISAP 0)
+AP-002,67,18.5,15,36.9,84,18,9.5,0,Elderly presentation without systemic inflammation (BISAP 1 - Age)
+AP-003,58,34.0,15,38.6,104,22,14.8,0,Severe presentation with azotemia and SIRS (BISAP 2 - BUN+SIRS)
+AP-004,72,29.0,15,38.4,98,24,13.5,1,Elderly biliary pancreatitis with effusion and SIRS (BISAP 4 - BUN+SIRS+Age+Effusion)
+AP-005,65,46.0,12,38.9,118,28,19.2,1,Fulminant necrotizing pancreatitis with encephalopathy (BISAP 5 - All criteria met)
+AP-006,34,16.0,15,38.5,102,18,11.0,0,Alcohol-induced acute pancreatitis meeting SIRS criteria (BISAP 1 - SIRS)
+AP-007,74,38.0,13,38.7,112,26,16.4,0,Elderly severe pancreatitis with early mental status change (BISAP 4 - BUN+GCS+SIRS+Age)
+
